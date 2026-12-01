@@ -403,6 +403,8 @@ are git-ignored.
 
 ### 11.7 GitOps pipeline (dual runners)
 
+Student B's Windows commands are in `STUDENT_B_WINDOWS.md`.
+
 GitHub: Settings → Actions → Runners → New self-hosted runner (Linux x64):
 
 ```bash
