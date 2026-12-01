@@ -53,6 +53,10 @@ The `feature/iac-frontend` branch has already been merged into `main`.
 
 In the fork on GitHub, go to
 **Settings → Actions → Runners → New self-hosted runner → Windows x64**.
+Direct link: https://github.com/Iyed-Mak/-EventManager-Pair15/settings/actions/runners
+
+The upstream `ahmedhoussemeddine/-EventManager-Pair15` repository will not show
+these runners; use the fork above.
 Copy the token shown there and run:
 
 ```powershell

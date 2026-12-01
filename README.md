@@ -406,6 +406,9 @@ are git-ignored.
 
 Student B's Windows commands are in `STUDENT_B_WINDOWS.md`.
 
+Runners are registered on the fork, not upstream. Open the fork's runners page:
+https://github.com/Iyed-Mak/-EventManager-Pair15/settings/actions/runners
+
 GitHub: Settings → Actions → Runners → New self-hosted runner (Linux x64):
 
 ```bash
