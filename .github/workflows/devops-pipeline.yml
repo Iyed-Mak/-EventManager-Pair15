@@ -85,8 +85,8 @@ jobs:
       - name: Initialize Terraform with persistent state
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force "$env:USERPROFILE/.terraform-states" | Out-Null
-          terraform init -backend-config="path=$env:USERPROFILE/.terraform-states/eventmanager-pair15-frontend.tfstate"
+          New-Item -ItemType Directory -Force "$HOME/.terraform-states" | Out-Null
+          terraform init -backend-config="path=$HOME/.terraform-states/eventmanager-pair15-frontend.tfstate"
 
       - name: Apply frontend module
         shell: pwsh
