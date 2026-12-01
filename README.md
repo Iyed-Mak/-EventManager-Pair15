@@ -335,6 +335,11 @@ normally reach the developer's local cluster.
 Terraform replaces the hand-written `k8s/` manifests with modular HCL and the pipeline
 runs on two labelled self-hosted runners (one per laptop).
 
+Student A's upstream pair repository is read-only for this account, so the Lab 7
+work is pushed to the fork `Iyed-Mak/-EventManager-Pair15` and a pull request is
+opened against `ahmedhoussemeddine/-EventManager-Pair15`. Both runners and all
+repository secrets below are configured on the fork.
+
 ### 11.1 Prerequisites (each laptop)
 
 ```bash
@@ -402,20 +407,23 @@ GitHub: Settings → Actions → Runners → New self-hosted runner (Linux x64):
 
 ```bash
 # Laptop A (Student A)
-./config.sh --url https://github.com/ahmedhoussemeddine/-EventManager-Pair15.git \
+./config.sh --url https://github.com/Iyed-Mak/-EventManager-Pair15.git \
   --token YOUR_TOKEN --labels self-hosted,backend-server
 ./run.sh
 
 # Laptop B (Student B)
-./config.sh --url https://github.com/ahmedhoussemeddine/-EventManager-Pair15.git \
+./config.sh --url https://github.com/Iyed-Mak/-EventManager-Pair15.git \
   --token YOUR_TOKEN --labels self-hosted,frontend-server
 ./run.sh
 ```
 
-Repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `LAPTOP_A_IP`.
+Repository secrets on the fork: `BACKEND_IMAGE=eventmanager-backend:local`,
+`FRONTEND_IMAGE=eventmanager-frontend:local`, `LAPTOP_A_IP=172.20.10.7`.
+The locally built images are preloaded into each laptop's cluster, so no Docker Hub
+credentials are required for the self-hosted deploy jobs.
 
 `.github/workflows/devops-pipeline.yml` runs on pushes to `main`:
-`lint-and-sec` (fmt/validate/tfsec), image builds, `deploy-backend` on
+`lint-and-sec` (fmt/validate/tfsec), `deploy-backend` on
 `[self-hosted, backend-server]` and `deploy-frontend` on
 `[self-hosted, frontend-server]`.
 
