@@ -61,7 +61,7 @@ cd C:\actions-runner-frontend
 Invoke-WebRequest -Uri https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-win-x64-2.338.2.zip -OutFile runner.zip
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::ExtractToDirectory("$PWD\runner.zip", "$PWD")
-.\config.cmd --url https://github.com/Iyed-Mak/-EventManager-Pair15.git --token FRONTEND_TOKEN --labels frontend-server --unattended --replace
+.\config.cmd --url https://github.com/Iyed-Mak/-EventManager-Pair15.git --token FRONTEND_TOKEN --name iyed --labels frontend-server --unattended --replace
 .\run.cmd
 ```
 

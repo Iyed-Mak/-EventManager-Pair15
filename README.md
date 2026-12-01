@@ -414,10 +414,10 @@ GitHub: Settings → Actions → Runners → New self-hosted runner (Linux x64):
   --token YOUR_TOKEN --labels self-hosted,backend-server
 ./run.sh
 
-# Laptop B (Student B)
-./config.sh --url https://github.com/Iyed-Mak/-EventManager-Pair15.git \
-  --token YOUR_TOKEN --labels self-hosted,frontend-server
-./run.sh
+# Laptop B (Student B, Windows uses config.cmd/run.cmd)
+./config.cmd --url https://github.com/Iyed-Mak/-EventManager-Pair15.git \
+  --token YOUR_TOKEN --name iyed --labels frontend-server
+./run.cmd
 ```
 
 Repository secrets on the fork: `BACKEND_IMAGE=eventmanager-backend:local`,
