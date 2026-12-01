@@ -421,7 +421,7 @@ GitHub: Settings → Actions → Runners → New self-hosted runner (Linux x64):
 ```
 
 Repository secrets on the fork: `BACKEND_IMAGE=eventmanager-backend:local`,
-`FRONTEND_IMAGE=eventmanager-frontend:local`, `LAPTOP_A_IP=172.20.10.7`.
+`FRONTEND_IMAGE=eventmanager-frontend:local`, `LAPTOP_A_IP=192.168.100.7`.
 The locally built images are preloaded into each laptop's cluster, so no Docker Hub
 credentials are required for the self-hosted deploy jobs. Each runner keeps its
 Terraform state outside the checked-out workspace

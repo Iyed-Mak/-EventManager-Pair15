@@ -1,7 +1,7 @@
 # Lab 7 — Student B (Frontend) runbook for Windows
 
 Use this on Laptop B. Student A's backend is already running and reachable at
-`http://172.20.10.7:8000`.
+`http://192.168.100.7:8000`.
 
 ## Repository
 
@@ -79,7 +79,7 @@ The fork already has these Actions secrets, so no Docker Hub login is needed:
 
 - `BACKEND_IMAGE` = `eventmanager-backend:local`
 - `FRONTEND_IMAGE` = `eventmanager-frontend:local`
-- `LAPTOP_A_IP` = `172.20.10.7`
+- `LAPTOP_A_IP` = `192.168.100.7`
 
 For a local run:
 
@@ -101,7 +101,7 @@ without an extra `kind load`.
 
 ```powershell
 kubectl get pods,svc,pvc
-curl.exe http://172.20.10.7:8000/events/
+curl.exe http://192.168.100.7:8000/events/
 ```
 
 Open **http://localhost** in the browser. Docker Desktop binds the
@@ -119,7 +119,7 @@ Create an event in the UI. On Laptop A, verify persistence:
 kubectl exec deploy/backend-deployment -- python -c "import sqlite3; print(sqlite3.connect('/app/data/events.db').execute('select title from events').fetchall())"
 ```
 
-If `curl http://172.20.10.7:8000/events/` fails on Laptop B, Student A must
+If `curl http://192.168.100.7:8000/events/` fails on Laptop B, Student A must
 restart the backend port-forward:
 
 ```bash
