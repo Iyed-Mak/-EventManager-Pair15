@@ -90,4 +90,4 @@ jobs:
 
       - name: Apply frontend module
         shell: pwsh
-        run: terraform apply -auto-approve -target=module.frontend
+        run: terraform apply -auto-approve "-target=module.frontend"
