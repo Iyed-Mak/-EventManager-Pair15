@@ -87,7 +87,8 @@ For a local run:
 cd C:\path\to\-EventManager-Pair15
 docker build -t eventmanager-frontend:local -f frontend\dockerfile frontend
 
-terraform init
+New-Item -ItemType Directory -Force "$env:USERPROFILE/.terraform-states" | Out-Null
+terraform init -backend-config="path=$env:USERPROFILE/.terraform-states/eventmanager-pair15-frontend.tfstate"
 terraform plan -target=module.frontend
 terraform apply -auto-approve -target=module.frontend
 tfsec .

@@ -55,8 +55,10 @@ jobs:
         with:
           terraform_version: "1.9.8"
 
-      - name: Initialize Terraform
-        run: terraform init
+      - name: Initialize Terraform with persistent state
+        run: |
+          mkdir -p "$HOME/.terraform-states"
+          terraform init -input=false -backend-config="path=$HOME/.terraform-states/eventmanager-pair15-backend.tfstate"
 
       - name: Apply backend and storage modules
         run: terraform apply -auto-approve -target=module.backend
@@ -80,8 +82,12 @@ jobs:
         with:
           terraform_version: "1.9.8"
 
-      - name: Initialize Terraform
-        run: terraform init
+      - name: Initialize Terraform with persistent state
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:USERPROFILE/.terraform-states" | Out-Null
+          terraform init -backend-config="path=$env:USERPROFILE/.terraform-states/eventmanager-pair15-frontend.tfstate"
 
       - name: Apply frontend module
+        shell: pwsh
         run: terraform apply -auto-approve -target=module.frontend

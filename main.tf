@@ -1,6 +1,12 @@
 terraform {
   required_version = ">= 1.3.0"
 
+  # CI overrides this path so each self-hosted runner keeps state outside the
+  # freshly checked-out workspace and can reconcile resources it already owns.
+  backend "local" {
+    path = "terraform.tfstate"
+  }
+
   required_providers {
     kubernetes = {
       source  = "hashicorp/kubernetes"
