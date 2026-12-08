@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Details - Event Manager</title>
+  <style>
+    :root { --bg:#f6f8fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --accent:#0f766e; --line:#dbe3ee; }
+    *{box-sizing:border-box;} body{margin:0;font-family:"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);}
+    header{padding:24px;background:#fff;border-bottom:1px solid var(--line);} .wrap{max-width:1000px;margin:0 auto;padding:0 20px;}
+    nav{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;} nav a{text-decoration:none;color:var(--accent);padding:8px 12px;border:1px solid #bfe3df;border-radius:8px;background:#f3fbfa;font-weight:600;}
+    main{padding:24px 0 40px;} .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;}
+    .meta{margin:8px 0;color:var(--muted);} .meta strong{color:var(--ink);}
+    table{width:100%;border-collapse:collapse;margin-top:10px;} th,td{padding:10px 8px;border-bottom:1px solid #e8edf3;text-align:left;font-size:14px;}
+    th{color:#475569;background:#fbfcfe;} .pill{display:inline-block;padding:4px 10px;border-radius:999px;background:#ecfdf5;color:#166534;font-weight:700;font-size:12px;}
+    #status{margin-bottom:12px;color:var(--muted);min-height:20px;} .error{color:#b91c1c;}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;font-weight:600;}
+    .btn.secondary{background:#fff;color:var(--accent);}
+    @media(max-width:900px){.grid{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Event Details</h1>
+      <p style="color:#6b7280;margin:6px 0 0;">Event information and participant list (GET /events/{id}/participants).</p>
+      <nav>
+        <a href="index.html">Catalog</a>
+        <a href="create-event.html">Create Event</a>
+        <a href="participants.html">Participants</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="status">Loading event...</div>
+    <div id="createdBanner" style="display:none;margin-bottom:12px;" class="pill">Event created successfully and persisted.</div>
+    <div class="grid">
+      <section class="card">
+        <h2 id="eventTitle" style="margin-top:0;">Event</h2>
+        <div class="meta"><strong>ID:</strong> <span id="eventId">-</span></div>
+        <div class="meta"><strong>Location:</strong> <span id="eventLocation">-</span></div>
+        <div class="meta"><strong>Capacity:</strong> <span id="eventCapacity">-</span></div>
+        <div class="meta"><strong>Description:</strong> <span id="eventDescription">-</span></div>
+        <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+          <a id="registerLink" class="btn" href="participants.html">Register participant</a>
+          <a class="btn secondary" href="index.html">Back to catalog</a>
+        </div>
+      </section>
+      <section class="card">
+        <h3 style="margin-top:0;">Participants</h3>
+        <div class="meta" id="participantCount">0 participant(s)</div>
+        <div style="overflow:auto;">
+          <table>
+            <thead><tr><th>ID</th><th>Name</th><th>Email</th></tr></thead>
+            <tbody id="participantsBody"><tr><td colspan="3" style="color:#6b7280;">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const API = window.API_BASE || '';
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get('id');
+    const statusEl = document.getElementById('status');
+    function esc(s){ return String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    async function load() {
+      if (!eventId) {
+        statusEl.className = 'error';
+        statusEl.textContent = 'Missing event id. Open this page from the catalog.';
+        return;
+      }
+      if (params.get('created') === '1') document.getElementById('createdBanner').style.display = 'inline-block';
+      document.getElementById('registerLink').href = `participants.html?event_id=${encodeURIComponent(eventId)}`;
+      try {
+        const [evRes, pRes] = await Promise.all([
+          fetch(`${API}/events/${encodeURIComponent(eventId)}`),
+          fetch(`${API}/events/${encodeURIComponent(eventId)}/participants`)
+        ]);
+        if (!evRes.ok) throw new Error(`Event load failed (HTTP ${evRes.status})`);
+        if (!pRes.ok) throw new Error(`Participants load failed (HTTP ${pRes.status})`);
+        const ev = await evRes.json();
+        const participants = await pRes.json();
+        document.getElementById('eventTitle').textContent = ev.title;
+        document.getElementById('eventId').textContent = ev.id;
+        document.getElementById('eventLocation').textContent = ev.location;
+        document.getElementById('eventCapacity').textContent = ev.capacity;
+        document.getElementById('eventDescription').textContent = ev.description || '(no description)';
+        document.getElementById('participantCount').textContent = `${participants.length} participant(s)`;
+        const body = document.getElementById('participantsBody');
+        body.innerHTML = participants.length ? participants.map(p => `
+          <tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.email)}</td></tr>
+        `).join('') : '<tr><td colspan="3" style="color:#6b7280;">No participants registered yet.</td></tr>';
+        statusEl.textContent = 'Event loaded.';
+      } catch (err) {
+        statusEl.className = 'error';
+        statusEl.textContent = `Failed to load event details: ${err.message}`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

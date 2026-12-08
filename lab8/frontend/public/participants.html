@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Participants - Event Manager</title>
+  <style>
+    :root { --bg:#f6f8fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --accent:#0f766e; --line:#dbe3ee; }
+    *{box-sizing:border-box;} body{margin:0;font-family:"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);}
+    header{padding:24px;background:#fff;border-bottom:1px solid var(--line);} .wrap{max-width:1100px;margin:0 auto;padding:0 20px;}
+    nav{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;} nav a{text-decoration:none;color:var(--accent);padding:8px 12px;border:1px solid #bfe3df;border-radius:8px;background:#f3fbfa;font-weight:600;}
+    nav a.active{background:var(--accent);color:#fff;border-color:var(--accent);} main{padding:24px 0 40px;}
+    .layout{display:grid;grid-template-columns:380px 1fr;gap:16px;} .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;}
+    label{display:block;margin:12px 0 6px;font-weight:600;} input,select{width:100%;padding:12px;border:1px solid #cfd9e6;border-radius:10px;font:inherit;}
+    .btn{margin-top:16px;padding:12px 16px;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;font-weight:700;width:100%;}
+    table{width:100%;border-collapse:collapse;} th,td{padding:10px 8px;border-bottom:1px solid #e8edf3;text-align:left;font-size:14px;vertical-align:top;}
+    th{color:#475569;background:#fbfcfe;} #status{margin-top:12px;min-height:20px;color:var(--muted);} .error{color:#b91c1c;} .ok{color:#166534;}
+    .toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;}
+    .small{padding:8px 10px;width:auto;margin-top:0;background:#fff;color:var(--accent);}
+    @media(max-width:950px){.layout{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Participants</h1>
+      <p style="color:#6b7280;margin:6px 0 0;">Participant management roster and registration form (POST /participants/).</p>
+      <nav>
+        <a href="index.html">Catalog</a>
+        <a href="create-event.html">Create Event</a>
+        <a class="active" href="participants.html">Participants</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="layout">
+      <section class="card">
+        <h2 style="margin-top:0;">Register participant</h2>
+        <form id="participantForm">
+          <label for="event_id">Event *</label>
+          <select id="event_id" name="event_id" required>
+            <option value="">Loading events...</option>
+          </select>
+
+          <label for="name">Full name *</label>
+          <input id="name" name="name" required maxlength="200" placeholder="Aya Benali" />
+
+          <label for="email">Email *</label>
+          <input id="email" name="email" type="email" required maxlength="200" placeholder="aya@example.com" />
+
+          <button id="participant-submit" class="btn" type="submit">Register participant</button>
+          <div id="status" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0;">Roster</h2>
+            <div id="rosterMeta" style="color:#6b7280;font-size:14px;margin-top:4px;">All registered participants</div>
+          </div>
+          <button id="refreshRoster" class="btn small" type="button">Refresh</button>
+        </div>
+        <div style="overflow:auto;">
+          <table>
+            <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Event</th></tr></thead>
+            <tbody id="rosterBody"><tr><td colspan="4" style="color:#6b7280;">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const API = window.API_BASE || '';
+    const params = new URLSearchParams(window.location.search);
+    const preselectedEventId = params.get('event_id');
+    const statusEl = document.getElementById('status');
+    let eventsById = {};
+
+    function esc(s){ return String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    async function loadEvents() {
+      const select = document.getElementById('event_id');
+      const res = await fetch(`${API}/events/`);
+      if (!res.ok) throw new Error(`Failed to load events (HTTP ${res.status})`);
+      const events = await res.json();
+      eventsById = Object.fromEntries(events.map(e => [String(e.id), e]));
+      if (!events.length) {
+        select.innerHTML = '<option value="">No events available - create one first</option>';
+        return;
+      }
+      select.innerHTML = '<option value="">Select an event...</option>' + events.map(e =>
+        `<option value="${e.id}">${esc(e.title)} (#${e.id})</option>`
+      ).join('');
+      if (preselectedEventId && eventsById[String(preselectedEventId)]) {
+        select.value = String(preselectedEventId);
+      }
+    }
+
+    async function loadRoster() {
+      const body = document.getElementById('rosterBody');
+      const meta = document.getElementById('rosterMeta');
+      const res = await fetch(`${API}/participants/`);
+      if (!res.ok) throw new Error(`Failed to load participants (HTTP ${res.status})`);
+      const participants = await res.json();
+      meta.textContent = `${participants.length} registered participant(s)`;
+      body.innerHTML = participants.length ? participants.map(p => {
+        const ev = eventsById[String(p.event_id)];
+        const evLabel = ev ? `${esc(ev.title)} (#${p.event_id})` : `Event #${p.event_id}`;
+        return `<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.email)}</td><td>${evLabel}</td></tr>`;
+      }).join('') : '<tr><td colspan="4" style="color:#6b7280;">No participants yet.</td></tr>';
+    }
+
+    async function init() {
+      try {
+        await loadEvents();
+        await loadRoster();
+      } catch (err) {
+        statusEl.className = 'error';
+        statusEl.textContent = err.message;
+      }
+    }
+
+    document.getElementById('participantForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusEl.className = '';
+      statusEl.textContent = 'Registering participant...';
+      const payload = {
+        event_id: Number(document.getElementById('event_id').value),
+        name: document.getElementById('name').value.trim(),
+        email: document.getElementById('email').value.trim()
+      };
+      try {
+        const res = await fetch(`${API}/participants/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        statusEl.className = 'ok';
+        statusEl.textContent = `Participant registered (ID ${data.id}).`;
+        document.getElementById('participantForm').reset();
+        if (preselectedEventId) document.getElementById('event_id').value = String(preselectedEventId);
+        await loadRoster();
+      } catch (err) {
+        statusEl.className = 'error';
+        statusEl.textContent = `Registration failed: ${err.message}`;
+      }
+    });
+
+    document.getElementById('refreshRoster').addEventListener('click', loadRoster);
+    init();
+  </script>
+</body>
+</html>

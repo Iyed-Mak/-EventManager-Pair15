@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Event Manager - Catalog</title>
+  <style>
+    :root { --bg:#f6f8fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --accent:#0f766e; --line:#dbe3ee; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: "Segoe UI", Tahoma, sans-serif; background:linear-gradient(180deg,#eef6f5 0%,var(--bg) 35%); color:var(--ink); }
+    header { padding:24px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; }
+    .wrap { max-width:1100px; margin:0 auto; padding:0 20px; }
+    h1 { margin:0 0 6px; font-size:28px; }
+    p.sub { margin:0; color:var(--muted); }
+    nav { margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; }
+    nav a { text-decoration:none; color:var(--accent); padding:8px 12px; border:1px solid #bfe3df; border-radius:8px; background:#f3fbfa; font-weight:600; }
+    nav a.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    main { padding:24px 0 40px; }
+    .toolbar { display:flex; gap:12px; align-items:center; margin-bottom:16px; flex-wrap:wrap; }
+    input[type=search] { flex:1; min-width:240px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; font-size:15px; }
+    .btn { padding:12px 14px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; font-weight:600; text-decoration:none; display:inline-block; }
+    .btn.secondary { background:#fff; color:var(--accent); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+    .card h3 { margin:0 0 8px; font-size:20px; }
+    .meta { color:var(--muted); font-size:14px; margin:4px 0; }
+    .badge { display:inline-block; padding:4px 8px; border-radius:999px; background:#eef7f6; color:#0f766e; font-size:12px; font-weight:700; margin-top:8px; }
+    .actions { margin-top:14px; display:flex; gap:8px; }
+    .empty { padding:28px; border:1px dashed var(--line); border-radius:12px; background:#fff; color:var(--muted); }
+    #status { margin-bottom:12px; color:var(--muted); min-height:20px; }
+    .error { color:#b91c1c; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Event Manager</h1>
+      <p class="sub">Main Event Catalog — browse active events and manage registrations.</p>
+      <nav>
+        <a class="active" href="index.html">Catalog</a>
+        <a href="create-event.html">Create Event</a>
+        <a href="participants.html">Participants</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search by title or location..." />
+      <a class="btn" href="create-event.html">+ New Event</a>
+      <button class="btn secondary" id="refreshBtn" type="button">Refresh</button>
+    </div>
+    <div id="status">Loading events...</div>
+    <div id="events" class="grid"></div>
+  </main>
+  <script>
+    const API = window.API_BASE || '';
+    let allEvents = [];
+
+    function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    function render(events) {
+      const root = document.getElementById('events');
+      if (!events.length) {
+        root.innerHTML = '<div class="empty">No events found. Create the first one from the <a href="create-event.html">Create Event</a> page.</div>';
+        return;
+      }
+      root.innerHTML = events.map(ev => `
+        <article class="card" data-event-id="${ev.id}">
+          <h3>${esc(ev.title)}</h3>
+          <div class="meta"><strong>Location:</strong> ${esc(ev.location)}</div>
+          <div class="meta"><strong>Capacity:</strong> ${esc(ev.capacity)}</div>
+          <div class="meta"><strong>ID:</strong> #${ev.id}</div>
+          <span class="badge">Active</span>
+          <div class="actions">
+            <a class="btn secondary" href="event-details.html?id=${ev.id}">View details</a>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function applyFilter() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const filtered = !q ? allEvents : allEvents.filter(e =>
+        (e.title || '').toLowerCase().includes(q) || (e.location || '').toLowerCase().includes(q)
+      );
+      render(filtered);
+      document.getElementById('status').textContent = `${filtered.length} event(s) shown.`;
+    }
+
+    async function loadEvents() {
+      const status = document.getElementById('status');
+      status.className = '';
+      status.textContent = 'Loading events...';
+      try {
+        const res = await fetch(`${API}/events/`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        allEvents = await res.json();
+        applyFilter();
+      } catch (err) {
+        status.className = 'error';
+        status.textContent = `Failed to load events: ${err.message}. Ensure the API is reachable (via Nginx /events/ proxy or same origin).`;
+        document.getElementById('events').innerHTML = '';
+      }
+    }
+
+    document.getElementById('search').addEventListener('input', applyFilter);
+    document.getElementById('refreshBtn').addEventListener('click', loadEvents);
+    loadEvents();
+  </script>
+</body>
+</html>

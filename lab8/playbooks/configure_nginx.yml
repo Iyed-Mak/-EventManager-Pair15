@@ -1,0 +1,114 @@
+---
+# playbooks/configure_nginx.yml
+# Deploys the Nginx reverse-proxy/static config to Laptop B (frontend host).
+# Usage:
+#   ansible-playbook -i inventory.ini playbooks/configure_nginx.yml \
+#     -e backend_host=192.168.1.10 -e frontend_src=../frontend/public
+
+- name: Configure Nginx frontend host (Laptop B)
+  hosts: frontend
+  become: true
+  vars:
+    backend_host: "laptop-a-ip"          # override with -e backend_host=<Laptop A IP>
+    backend_port: "8000"
+    frontend_src: "{{ playbook_dir }}/../frontend/public"
+    nginx_site_path: /etc/nginx/conf.d/event-manager.conf
+    web_root: /usr/share/nginx/html
+
+  pre_tasks:
+    - name: Ensure apt cache is up to date (Debian/Ubuntu)
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+  tasks:
+    - name: Install nginx
+      ansible.builtin.package:
+        name: nginx
+        state: present
+
+    - name: Ensure web root exists
+      ansible.builtin.file:
+        path: "{{ web_root }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: Copy frontend static files to web root
+      ansible.builtin.copy:
+        src: "{{ frontend_src }}/"
+        dest: "{{ web_root }}/"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+      notify: Reload nginx
+
+    - name: Deploy nginx config (proxy to Student A backend)
+      ansible.builtin.copy:
+        dest: "{{ nginx_site_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          server {
+              listen 80;
+              server_name _;
+              root {{ web_root }};
+              index index.html;
+
+              location / {
+                  try_files $uri $uri/ /index.html;
+              }
+
+              location /events/ {
+                  proxy_pass http://{{ backend_host }}:{{ backend_port }}/events/;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+              }
+
+              location /participants/ {
+                  proxy_pass http://{{ backend_host }}:{{ backend_port }}/participants/;
+                  proxy_http_version 1.1;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+              }
+
+              location /health {
+                  proxy_pass http://{{ backend_host }}:{{ backend_port }}/health;
+                  proxy_set_header Host $host;
+              }
+          }
+      notify: Reload nginx
+
+    - name: Remove default nginx site if present (Debian/Ubuntu)
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      when: ansible_os_family == "Debian"
+      notify: Reload nginx
+
+    - name: Allow HTTP through ufw when ufw is active
+      ansible.builtin.command: ufw allow 80/tcp
+      register: ufw_allow
+      changed_when: "'Rules updated' in ufw_allow.stdout or 'Rules updated' in ufw_allow.stderr"
+      failed_when: false
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure nginx is enabled and running
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded

@@ -1,0 +1,81 @@
+---
+# playbooks/seed_database.yml
+# Seeds initial event records into PostgreSQL once the pod becomes healthy.
+# Usage:
+#   ansible-playbook -i inventory.ini playbooks/seed_database.yml
+#   ansible-playbook -i inventory.ini playbooks/seed_database.yml -e use_k8s=true
+
+- name: Seed Event Manager PostgreSQL database
+  hosts: backend
+  gather_facts: false
+  vars:
+    use_k8s: false                 # set true to run via kubectl exec in minikube/k8s
+    k8s_namespace: default
+    postgres_pod_label: "app=postgres"
+    db_name: eventsdb
+    db_user: postgres
+    db_password: dbpass123
+    db_host: localhost
+    db_port: 5432
+    seed_sql: |
+      CREATE TABLE IF NOT EXISTS events (
+          id SERIAL PRIMARY KEY,
+          title VARCHAR(200) NOT NULL,
+          location VARCHAR(200) NOT NULL,
+          capacity INTEGER NOT NULL DEFAULT 0,
+          description TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      INSERT INTO events (title, location, capacity, description)
+      SELECT 'DevOps Summit 2026', 'Constantine', 150, 'Opening event seeded by Ansible.'
+      WHERE NOT EXISTS (SELECT 1 FROM events WHERE title = 'DevOps Summit 2026');
+      INSERT INTO events (title, location, capacity, description)
+      SELECT 'Cloud Native Workshop', 'Algiers', 80, 'Hands-on Kubernetes + PostgreSQL workshop.'
+      WHERE NOT EXISTS (SELECT 1 FROM events WHERE title = 'Cloud Native Workshop');
+
+  tasks:
+    - name: Wait for PostgreSQL to become healthy (direct TCP/psql mode)
+      ansible.builtin.shell: |
+        PGPASSWORD='{{ db_password }}' psql -h {{ db_host }} -U {{ db_user }} -d {{ db_name }} -p {{ db_port }} -c 'SELECT 1;'
+      register: pg_ready
+      retries: 15
+      delay: 4
+      until: pg_ready.rc == 0
+      changed_when: false
+      when: not use_k8s
+
+    - name: Seed initial events (direct psql mode)
+      ansible.builtin.shell: |
+        PGPASSWORD='{{ db_password }}' psql -h {{ db_host }} -U {{ db_user }} -d {{ db_name }} -p {{ db_port }} <<'SQL'
+        {{ seed_sql }}
+        SQL
+      register: seed_direct
+      changed_when: "'INSERT 0 1' in seed_direct.stdout"
+      when: not use_k8s
+
+    - name: Get PostgreSQL pod name (k8s mode)
+      ansible.builtin.command: >
+        kubectl get pods -n {{ k8s_namespace }} -l {{ postgres_pod_label }}
+        -o jsonpath={.items[0].metadata.name}
+      register: postgres_pod
+      changed_when: false
+      when: use_k8s
+
+    - name: Wait for PostgreSQL pod to be ready (k8s mode)
+      ansible.builtin.command: >
+        kubectl wait --for=condition=ready pod/{{ postgres_pod.stdout }}
+        -n {{ k8s_namespace }} --timeout=120s
+      changed_when: false
+      when: use_k8s
+
+    - name: Seed initial events via kubectl exec (k8s mode)
+      ansible.builtin.shell: |
+        kubectl exec -n {{ k8s_namespace }} {{ postgres_pod.stdout }} -- \
+          psql -U {{ db_user }} -d {{ db_name }} -c "{{ seed_sql | replace('\n', ' ') }}"
+      register: seed_k8s
+      changed_when: "'INSERT 0 1' in seed_k8s.stdout"
+      when: use_k8s
+
+    - name: Show seed result
+      ansible.builtin.debug:
+        msg: "Database seed completed. Check stdout above for INSERT results."
