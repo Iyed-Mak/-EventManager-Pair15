@@ -18,15 +18,13 @@ import time
 import uuid
 
 import pytest
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
 
 
 @pytest.fixture
 def driver():
     """Headless Chrome/Firefox driver fixture (Chrome default)."""
+    from selenium import webdriver  # imported lazily so non-e2e collection works without browser deps
+
     browser = os.getenv("E2E_BROWSER", "chrome").lower()
     if browser == "firefox":
         options = webdriver.FirefoxOptions()
@@ -47,6 +45,11 @@ def driver():
 
 @pytest.mark.e2e
 def test_create_event_workflow(driver, base_url):
+    # Imported lazily to keep module import light.
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support import expected_conditions as EC
+    from selenium.webdriver.support.ui import WebDriverWait
+
     # 1) Open index.html and verify DOM title and headers.
     driver.get(f"{base_url}/index.html")
     WebDriverWait(driver, 10).until(EC.title_contains("Event Manager"))
