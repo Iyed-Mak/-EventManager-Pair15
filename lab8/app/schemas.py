@@ -1,12 +1,12 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ParticipantBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
-    email: EmailStr
+    email: str = Field(..., min_length=3, max_length=200)
     event_id: int
 
 
@@ -19,7 +19,7 @@ class ParticipantRead(BaseModel):
 
     id: int
     name: str
-    email: EmailStr
+    email: str
     event_id: int
     created_at: Optional[datetime] = None
 

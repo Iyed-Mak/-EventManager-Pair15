@@ -42,7 +42,7 @@ jobs:
 
       - name: Pytest collection (E2E test is discovered; browser not required)
         run: |
-          pytest --collect-only -q
+          python -m python -m pytest --collect-only -q
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3

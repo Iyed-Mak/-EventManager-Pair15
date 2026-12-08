@@ -69,4 +69,4 @@ jobs:
       - name: Run Selenium E2E tests
         shell: bash
         run: |
-          pytest -m e2e tests/test_e2e_selenium.py --base-url "$E2E_BASE_URL" -v
+          python -m pytest -m e2e tests/test_e2e_selenium.py --base-url "$E2E_BASE_URL" -v
