@@ -1,0 +1,247 @@
+name: Lab 8 DevOps Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - lab8-solution
+    paths:
+      - "lab8/**"
+      - ".github/workflows/lab8-devops-pipeline.yml"
+  pull_request:
+    paths:
+      - "lab8/**"
+      - ".github/workflows/lab8-devops-pipeline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-sec:
+    name: Lint & Security Scan (GitHub Cloud)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: lab8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: lab8/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi==0.115.6 uvicorn==0.34.0 sqlalchemy==2.0.36 pydantic==2.10.4 python-dotenv==1.0.1 pytest==8.3.4 selenium==4.27.1 pytest-selenium==4.1.0 ansible-core==2.18.2 ansible-lint==25.1.0
+
+      - name: Python syntax check (FastAPI app + tests)
+        run: |
+          python -m py_compile app/database.py app/models.py app/schemas.py app/main.py tests/conftest.py tests/test_e2e_selenium.py
+
+      - name: Pytest collection (E2E test discovered)
+        run: |
+          python -m pytest --collect-only -q
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.8.5"
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive .
+
+      - name: Terraform init (no backend)
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform validate
+        run: terraform validate
+
+      - name: Run tfsec (Terraform security scan)
+        uses: aquasecurity/tfsec-action@v1.0.3
+        with:
+          working_directory: lab8
+          soft_fail: true
+
+      - name: Ansible syntax check
+        run: |
+          ansible-playbook --version
+          ansible-playbook --syntax-check -i inventory.ini playbooks/configure_nginx.yml
+          ansible-playbook --syntax-check -i inventory.ini playbooks/seed_database.yml
+
+  e2e-selenium:
+    name: E2E Tests (Selenium + PostgreSQL + Nginx)
+    needs:
+      - lint-and-sec
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lab8
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: dbpass123
+          POSTGRES_DB: eventsdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d eventsdb"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: lab8/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Google Chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
+      - name: Start FastAPI backend (PostgreSQL service)
+        env:
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: eventsdb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: dbpass123
+        run: |
+          nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 > /tmp/uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/tmp/health.json; then
+              echo "Backend ready"; cat /tmp/health.json; exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend failed to start"; tail -n 200 /tmp/uvicorn.log; exit 1
+
+      - name: Configure and start Nginx reverse proxy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          sudo mkdir -p /usr/share/nginx/html
+          sudo cp -r frontend/public/* /usr/share/nginx/html/
+          sudo tee /etc/nginx/sites-available/default > /dev/null <<'CONF'
+          server {
+              listen 80;
+              server_name _;
+              root /usr/share/nginx/html;
+              index index.html;
+              location / { try_files $uri $uri/ /index.html; }
+              location /events/ { proxy_pass http://127.0.0.1:8000/events/; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
+              location /participants/ { proxy_pass http://127.0.0.1:8000/participants/; proxy_http_version 1.1; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
+              location /health { proxy_pass http://127.0.0.1:8000/health; proxy_set_header Host $host; }
+          }
+          CONF
+          sudo nginx -t
+          sudo systemctl restart nginx || sudo service nginx restart
+          curl -fsS http://localhost/index.html | head -n 5
+          curl -fsS http://localhost/health
+
+      - name: Run Selenium E2E tests (pytest)
+        env:
+          E2E_BASE_URL: http://localhost
+          E2E_BROWSER: chrome
+        run: |
+          mkdir -p reports
+          python -m pytest -m e2e tests/test_e2e_selenium.py --base-url "$E2E_BASE_URL" -v --junitxml=reports/junit-e2e.xml
+
+      - name: Upload E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab8-e2e-artifacts
+          path: |
+            lab8/reports/junit-e2e.xml
+            /tmp/uvicorn.log
+          if-no-files-found: warn
+
+  deploy-backend:
+    name: Terraform Apply - Backend/DB (Laptop A self-hosted)
+    needs:
+      - lint-and-sec
+      - e2e-selenium
+    # Manual dispatch avoids queued self-hosted jobs on push; structure matches Lab 7.
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/lab8-solution' || github.ref == 'refs/heads/main')
+    runs-on: [self-hosted, backend-server]
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lab8
+    env:
+      TF_VAR_backend_image: ${{ secrets.BACKEND_IMAGE }}
+      TF_VAR_frontend_backend_host: ${{ secrets.LAPTOP_A_IP || 'event-backend-service' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.8.5"
+
+      - name: Initialize Terraform with persistent state
+        run: |
+          mkdir -p "$HOME/.terraform-states"
+          terraform init -input=false -backend-config="path=$HOME/.terraform-states/lab8-eventmanager-backend.tfstate"
+
+      - name: Terraform apply (Postgres + Backend modules)
+        run: |
+          terraform apply -auto-approve -target=module.postgres -target=module.backend
+
+  deploy-frontend:
+    name: Terraform Apply - Frontend/Nginx (Laptop B self-hosted)
+    needs:
+      - lint-and-sec
+      - e2e-selenium
+    # Manual dispatch avoids queued self-hosted jobs on push; structure matches Lab 7.
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/lab8-solution' || github.ref == 'refs/heads/main')
+    runs-on: [self-hosted, frontend-server]
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lab8
+    env:
+      TF_VAR_backend_image: ${{ secrets.BACKEND_IMAGE }}
+      TF_VAR_frontend_backend_host: ${{ secrets.LAPTOP_A_IP || 'event-backend-service' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.8.5"
+
+      - name: Initialize Terraform with persistent state
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$HOME/.terraform-states" | Out-Null
+          terraform init -backend-config="path=$HOME/.terraform-states/lab8-eventmanager-frontend.tfstate"
+
+      - name: Terraform apply (Frontend module)
+        shell: pwsh
+        run: terraform apply -auto-approve "-target=module.frontend"
